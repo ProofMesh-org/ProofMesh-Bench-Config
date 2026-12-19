@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "bench_id": "config-alt",
+  "display_name": "另一份配置清单",
+  "version": "0.2.0",
+  "work_kinds": {
+    "config_batch": {
+      "label": "config_batch"
+    }
+  },
+  "delivery_kinds": {
+    "batch_summary": {
+      "auto_verify_capability": "config-alt:batch-check",
+      "auto_accept_on_verify_pass": false
+    }
+  }
+}

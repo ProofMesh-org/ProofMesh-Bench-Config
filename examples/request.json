@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "request_id": "demo-config-probe",
+  "project_id": "demo",
+  "bench_id": "config-demo",
+  "manifest_version": "0.1.0",
+  "work_id": "work-config-probe",
+  "work_version": 1,
+  "delivery_id": "delivery-config-probe",
+  "capability": "config-demo:probe-check",
+  "environment_id": "fixture-v1",
+  "content_sha256": "7fe150948ba31a1512f6f35f583a8ae0d80630389dee4d2f416edb4fb8dc86dd"
+}
