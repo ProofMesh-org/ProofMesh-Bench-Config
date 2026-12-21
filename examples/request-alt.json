@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "request_id": "demo-config-batch",
+  "project_id": "demo",
+  "bench_id": "config-alt",
+  "manifest_version": "0.2.0",
+  "work_id": "work-config-batch",
+  "work_version": 1,
+  "delivery_id": "delivery-config-batch",
+  "capability": "config-alt:batch-check",
+  "environment_id": "fixture-v1",
+  "content_sha256": "5ef26996b8e485c88adf43e27b2c75905fca514dbe0e14e66b2eb69e757721e7"
+}
