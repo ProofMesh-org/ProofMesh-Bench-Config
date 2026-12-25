@@ -1,4 +1,5 @@
-//! Offline, configuration-driven research bench component.
+//! Standalone starter/reference template for an offline, configuration-driven
+//! ProofMesh research bench component (`workbench-v1`).
 //!
 //! A bench manifest (`bench.json`) declares work kinds, delivery kinds and the
 //! verification capabilities attached to them. Requests are checked against
@@ -20,13 +21,23 @@ pub const MAX_KINDS: usize = 64;
 /// Limit on the extra capabilities declared by one delivery kind.
 pub const MAX_CAPABILITIES_PER_DELIVERY_KIND: usize = 64;
 
-/// Identifier rule shared with the workbench contract (1..=128 ASCII letters,
-/// digits or `-_:.`).
-pub fn identifier(value: &str) -> bool {
-    (1..=128).contains(&value.len())
+/// Canonical protocol identifier rule shared across ProofMesh contracts:
+/// 1..=128 ASCII bytes, starting with an ASCII letter or digit, remaining
+/// bytes in `[A-Za-z0-9_.:-]`, and never containing `..`.
+pub fn is_valid_protocol_identifier(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    (1..=128).contains(&bytes.len())
+        && bytes[0].is_ascii_alphanumeric()
+        && !value.contains("..")
         && value
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"-_:.".contains(&c))
+}
+
+/// Identifier rule shared with the workbench contract; delegates to
+/// [`is_valid_protocol_identifier`].
+pub fn identifier(value: &str) -> bool {
+    is_valid_protocol_identifier(value)
 }
 
 /// `content_sha256` must be 64 lowercase hexadecimal characters.
@@ -42,11 +53,9 @@ fn text_ok(value: &str) -> bool {
     (1..=128).contains(&chars) && !value.trim().is_empty() && !value.chars().any(char::is_control)
 }
 
-/// A version such as `0`, `0.0` or `0.0.0` is not a usable manifest version.
+/// `0`, `0.0`, `0.0.0` and dot/zero-only strings are not usable manifest versions.
 fn zero_version(value: &str) -> bool {
-    value
-        .split('.')
-        .all(|part| !part.is_empty() && part.bytes().all(|b| b == b'0'))
+    !value.is_empty() && value.bytes().all(|b| b == b'0' || b == b'.')
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,11 +210,14 @@ impl Manifest {
         if !text_ok(&self.display_name) {
             return Err(ConfigError::InvalidDisplayName);
         }
-        if !identifier(&self.version) {
+        if matches!(self.version.as_str(), "" | "." | "..") {
             return Err(ConfigError::InvalidIdentifier("version".to_owned()));
         }
         if zero_version(&self.version) {
             return Err(ConfigError::ZeroVersion);
+        }
+        if !identifier(&self.version) {
+            return Err(ConfigError::InvalidIdentifier("version".to_owned()));
         }
         if self.work_kinds.is_empty() {
             return Err(ConfigError::EmptyKindSet("work_kinds"));

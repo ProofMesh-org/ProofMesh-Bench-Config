@@ -1,15 +1,15 @@
 # ProofMesh-Bench-Config
 
-一个配置驱动的离线研究台组件：用 `bench.json` 声明工作种类、交付种类与验证能力，按清单校验合成请求并匹配 capability；新增研究台、工作种类、交付种类或能力只改配置，不改 Rust 代码。
+ProofMesh 的**独立入门参考模板仓**（standalone starter / reference template），展示配置驱动的离线研究台组件：用 `bench.json` 声明工作种类、交付种类与验证能力，按清单校验合成请求并匹配 capability；新增研究台、工作种类、交付种类或能力只改配置，不改 Rust 代码。
 
-本仓不执行任务、不调用 Lean 或验证器、不联网、不读写 ProofMesh 数据库，也不签发通过结论。
+本仓为独立的参考与离线预检模板（不被核心 `ProofMesh` 仓作为 Cargo/运行时依赖消费），不执行任务、不调用 Lean 或验证器、不联网、不读写 ProofMesh 数据库，也不签发通过结论。
 
 ## 与 workbench-v1 契约的关系
 
-- 清单字段与请求字段沿用 `contracts/workbench-v1`（ProofMesh 仓 `docs/v4-workbench-contracts` 分支）的 `bench.json` 与请求规则。
+- 清单字段与请求字段沿用 `workbench-v1` 契约（并对齐全仓规范标识符 `is_valid_protocol_identifier` 与 `verifier-lanes-v1.json` 能力集合）。
 - 扩展一个可选字段 `delivery_kinds.<kind>.capabilities`：在必填的 `auto_verify_capability` 之外，为一个交付种类声明更多可匹配的能力。两者合并为该交付种类的允许集合。
 - `auto_accept_on_verify_pass` 只允许省略或 `false`；`true` 拒绝。
-- 固定契约样例（725 / Lean 4）在测试中以只读夹具复用，位于 `tests/fixtures/`。
+- 固定契约样例（725 / Lean 4）在测试中以只读夹具复用，位于 `tests/fixtures/`，并通过 `scripts/check_fixture_parity.py` 与 `ProofMesh/tests/cross_repo/workbenches-v1.json`（及 `verifier-lanes-v1.json`）保持摘要与能力一致性校验。
 
 ## 清单格式（`bench.json`）
 
@@ -37,14 +37,14 @@
 }
 ```
 
-标识符规则（与契约一致）：1–128 个 ASCII 字母、数字或 `-_:.`。
+标识符规则（与全仓规范 `is_valid_protocol_identifier` 一致）：1–128 个 ASCII 字节，首字节为 ASCII 字母或数字（`[A-Za-z0-9]`），其余字节为 `[A-Za-z0-9_.:-]`，且不得包含 `..`（显式拒绝空串、`.`、`..`、路径分隔符 `/` `\`、前导标点、空白、控制字符及非 ASCII 字符）。
 
 | 字段 | 规则 |
 | --- | --- |
 | `schema_version` | 必须为整数 `1`；`0` 或其他值拒绝 |
 | `bench_id` | 标识符 |
 | `display_name` | 1–128 个字符，不能为空白，不能含控制字符 |
-| `version` | 标识符，且不能是纯零版本（`0`、`0.0`、`0.0.0` 拒绝） |
+| `version` | 标识符，且不能是纯零/点号版本（`0`、`0.0`、`0.0.0`、`0.`、`.0`、`0..0`、`...` 均拒绝；空串、`.`、`..` 按非法标识符拒绝） |
 | `work_kinds` | 对象，1–64 项；键为标识符；值只允许 `label`（1–128 个非控制字符） |
 | `delivery_kinds` | 对象，1–64 项；键为标识符；值字段见下 |
 | `delivery_kinds.<kind>.auto_verify_capability` | 必填，标识符；主能力 |
@@ -158,13 +158,16 @@
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+python3 scripts/check_fixture_parity.py --self-test
+python3 -m unittest discover -s scripts -p 'test_*.py' -v
 ```
 
-- `tests/manifest.rs`（8 条）：清单校验、版本 0、未知字段、能力表限制、声明式扩展、不同清单的允许集合；
-- `tests/preview.rs`（8 条）：请求校验、capability 匹配（主能力/额外能力/固定契约样例）、版本与清单不匹配、信封模式、16 KiB 边界、只读状态；
-- `tests/cli.rs`（7 条）：默认 stdin 信封模式、`preview`、`describe`、JSON 错误、超限输入、帮助。
+- `tests/manifest.rs`（11 条）：清单校验、规范标识符与路径穿越拒绝、纯零版本、未知字段、能力表限制、声明式扩展、`verifier-lanes-v1.json` 规范能力集合、不同清单的允许集合；
+- `tests/preview.rs`（9 条）：请求校验、路径穿越与非法协议标识符拒绝、capability 匹配（主能力/额外能力/固定契约样例）、版本与清单不匹配、信封模式、16 KiB 边界、只读状态；
+- `tests/cli.rs`（7 条）：默认 stdin 信封模式、`preview`、`describe`、JSON 错误、超限输入、帮助；
+- `scripts/check_fixture_parity.py`：离线与跨仓夹具一致性校验（支持 `--workbenches-v1 <ProofMesh/tests/cross_repo/workbenches-v1.json>` 与 `--verifier-lanes <ProofMesh/contracts/verifier-lanes-v1.json>`）。
 
-本机当前结果：`23 passed`（7 + 8 + 8）。CI 配置见 `.github/workflows/ci.yml`，运行同样三条命令。
+CI 配置见 `.github/workflows/ci.yml`，运行 Rust 三条命令及本地/跨仓夹具一致性检查。
 
 端到端演示步骤（克隆固定版本参考仓、运行 workbench-v1 的 `check.sh`、逐组件预览、接入配置清单与回滚）见 [docs/DEMO_ROADMAP.md](docs/DEMO_ROADMAP.md)。
 

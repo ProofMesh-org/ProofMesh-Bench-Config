@@ -1,5 +1,5 @@
 use pm_bench_config::{
-    describe, identifier, lowercase_sha256, ConfigError, Manifest,
+    describe, identifier, is_valid_protocol_identifier, lowercase_sha256, ConfigError, Manifest,
     MAX_CAPABILITIES_PER_DELIVERY_KIND, MAX_KINDS, MAX_MANIFEST_BYTES,
 };
 use serde_json::{json, Value};
@@ -130,7 +130,7 @@ fn rejects_schema_version_zero_and_other_invalid_versions() {
         Err(ConfigError::SchemaVersion(2))
     ));
 
-    for version in ["0", "0.0", "0.0.0", "00.00"] {
+    for version in ["0", "0.0", "0.0.0", "00.00", "0.", ".0", "0..0", "..."] {
         let mut value = base();
         value["version"] = json!(version);
         assert!(
@@ -143,7 +143,21 @@ fn rejects_schema_version_zero_and_other_invalid_versions() {
     value["version"] = json!("0.0.1");
     assert!(parse_value(&value).is_ok());
 
-    for version in ["", "0.1 0", "版本一"] {
+    let too_long = "x".repeat(129);
+    for version in [
+        "",
+        ".",
+        "..",
+        "0.1 0",
+        "版本一",
+        "1..0",
+        ".1",
+        "-1.0",
+        "1/0",
+        "1.0.0+build",
+        "1.0\n",
+        too_long.as_str(),
+    ] {
         let mut value = base();
         value["version"] = json!(version);
         assert!(
@@ -355,4 +369,155 @@ fn different_manifests_produce_different_allowed_sets() {
     assert_ne!(demo["work_kinds"], alt["work_kinds"]);
     assert_ne!(demo["delivery_kinds"], alt["delivery_kinds"]);
     assert_ne!(demo["capabilities"], alt["capabilities"]);
+}
+
+#[test]
+fn protocol_identifier_matches_canonical_rules() {
+    let max_len = "A".repeat(128);
+    for valid in [
+        "alpha",
+        "0",
+        "lab725:holdout-check",
+        "lean4:l1",
+        "lean4:l1-glue",
+        "lean4:l1-draft",
+        "lean4:axioms",
+        "lean4:module-build",
+        "lean4:l2",
+        "lean4:certificate",
+        "v0.1.0",
+        "proj:2026",
+        "proj:2026_1",
+        "demo-parity_725:a.b",
+        max_len.as_str(),
+    ] {
+        assert!(is_valid_protocol_identifier(valid), "valid id: {valid:?}");
+        assert!(identifier(valid), "valid id: {valid:?}");
+    }
+
+    let too_long = "A".repeat(129);
+    for invalid in [
+        "",
+        ".",
+        "..",
+        "a..b",
+        "../escape",
+        "..\\escape",
+        ".dot",
+        ".hidden",
+        "-dash",
+        "-flag",
+        "_under",
+        "_lead",
+        ":colon",
+        "abc\n",
+        "a\rb",
+        "a\0b",
+        "a/b",
+        "a\\b",
+        "a b",
+        "中文",
+        too_long.as_str(),
+    ] {
+        assert!(
+            !is_valid_protocol_identifier(invalid),
+            "expected invalid protocol identifier to be rejected: {invalid:?}"
+        );
+        assert!(!identifier(invalid), "invalid id: {invalid:?}");
+    }
+}
+
+#[test]
+fn rejects_traversal_and_invalid_identifiers_across_manifest_fields() {
+    for bad in [
+        ".",
+        "..",
+        "a..b",
+        "../escape",
+        "a/b",
+        "a\\b",
+        ".hidden",
+        "-flag",
+        "_lead",
+        ":colon",
+        "abc\n",
+    ] {
+        let mut value = base();
+        value["bench_id"] = json!(bad);
+        assert!(
+            matches!(parse_value(&value), Err(ConfigError::InvalidIdentifier(_))),
+            "bench_id accepted {bad:?}"
+        );
+
+        let mut value = base();
+        value["work_kinds"][bad] = json!({"label": "x"});
+        assert!(
+            matches!(parse_value(&value), Err(ConfigError::InvalidIdentifier(_))),
+            "work_kinds key accepted {bad:?}"
+        );
+
+        let mut value = base();
+        value["delivery_kinds"][bad] = json!({"auto_verify_capability": "cap:x"});
+        assert!(
+            matches!(parse_value(&value), Err(ConfigError::InvalidIdentifier(_))),
+            "delivery_kinds key accepted {bad:?}"
+        );
+
+        let mut value = base();
+        value["delivery_kinds"]["probe_report"]["auto_verify_capability"] = json!(bad);
+        assert!(
+            matches!(parse_value(&value), Err(ConfigError::InvalidIdentifier(_))),
+            "auto_verify_capability accepted {bad:?}"
+        );
+
+        let mut value = base();
+        value["delivery_kinds"]["probe_report"]["capabilities"] = json!([bad]);
+        assert!(
+            matches!(parse_value(&value), Err(ConfigError::InvalidIdentifier(_))),
+            "capabilities entry accepted {bad:?}"
+        );
+    }
+}
+
+#[test]
+fn accepts_canonical_verifier_lanes_capabilities() {
+    let mut value = base();
+    value["delivery_kinds"] = json!({
+        "leaf_proof": {
+            "auto_verify_capability": "lean4:l1",
+            "capabilities": [
+                "lean4:l1-draft",
+                "lean4:axioms",
+                "lean4:l2",
+                "lean4:certificate"
+            ],
+            "auto_accept_on_verify_pass": false
+        },
+        "decomposition": {
+            "auto_verify_capability": "lean4:l1-glue",
+            "auto_accept_on_verify_pass": false
+        },
+        "module_build": {
+            "auto_verify_capability": "lean4:module-build",
+            "auto_accept_on_verify_pass": false
+        },
+        "probe_report": {
+            "auto_verify_capability": "lab725:holdout-check",
+            "auto_accept_on_verify_pass": false
+        }
+    });
+    let manifest = parse_value(&value).expect("canonical verifier-lanes-v1 capabilities parse");
+    assert_eq!(
+        manifest.capability_names(),
+        vec![
+            "lab725:holdout-check",
+            "lean4:axioms",
+            "lean4:certificate",
+            "lean4:l1",
+            "lean4:l1-draft",
+            "lean4:l1-glue",
+            "lean4:l2",
+            "lean4:module-build"
+        ]
+    );
 }

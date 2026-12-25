@@ -378,3 +378,43 @@ fn preview_never_claims_execution_or_verdict() {
         assert!(out.get("passed").is_none());
     }
 }
+
+#[test]
+fn rejects_path_traversal_and_invalid_protocol_identifiers_in_requests() {
+    let manifest = Manifest::parse(BENCH).unwrap();
+    let fields = [
+        "request_id",
+        "project_id",
+        "bench_id",
+        "manifest_version",
+        "work_id",
+        "delivery_id",
+        "capability",
+        "environment_id",
+    ];
+    for field in fields {
+        for bad in [
+            ".",
+            "..",
+            "a..b",
+            "../escape",
+            "a/b",
+            "a\\b",
+            ".dot",
+            "-dash",
+            "_under",
+            ":colon",
+            "abc\n",
+        ] {
+            let mut request = value(REQUEST);
+            request[field] = json!(bad);
+            assert!(
+                matches!(
+                    preview_with_manifest(&manifest, &bytes(&request)),
+                    Err(ConfigError::InvalidIdentifier(actual)) if actual == field
+                ),
+                "{field} accepted {bad:?}"
+            );
+        }
+    }
+}

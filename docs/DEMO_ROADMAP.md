@@ -4,7 +4,7 @@
 
 全流程只读：不执行真实验证、不写 PM、不产生通过结论。所有克隆与运行产物放在一个新建的临时目录里，不修改既有工作区目录。
 
-> 约定：以下命令在 Git Bash / MSYS bash 中执行，建议在**同一个会话**里连续执行（多处依赖 `export` 的变量）。Windows 下 `/tmp` 映射到当前用户的临时目录。
+> 约定：以下命令可在 Linux / macOS / Windows Git Bash 中执行，建议在**同一个会话**里连续执行（多处依赖 `export` 的变量）。请先切到本仓根目录再运行。
 
 ## 0. 结论先行
 
@@ -24,33 +24,24 @@
 实测环境（2026-12-20）：Windows；`cargo 1.98.1` / `rustc 1.98.1`；Python 3.14.7；`jq 1.7.1`（由 `gh release download` 下载到临时目录）。
 
 ```bash
-# 建议在同一个 Git Bash 会话中执行本 roadmap 的全部命令。
+# 建议在同一个 bash 会话中、于本仓根目录执行本 roadmap 的全部命令。
 DEMO_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/pm-bench-config-demo.XXXXXX")"
 export DEMO_ROOT
-CONFIG_REPO="${CONFIG_REPO:-G:/ProofMesh项目工作区/ProofMesh-Bench-Config}"
+CONFIG_REPO="${CONFIG_REPO:-$(pwd)}"
 export CONFIG_REPO
-if [ -d "G:/ProofMesh项目工作区/ProofMesh/rust/target" ]; then
-  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-G:/ProofMesh项目工作区/ProofMesh/rust/target}"
+if [ -z "${CARGO_TARGET_DIR:-}" ] && [ -d "$CONFIG_REPO/../ProofMesh/rust/target" ]; then
+  export CARGO_TARGET_DIR="$CONFIG_REPO/../ProofMesh/rust/target"
 fi
 export TARGET_ROOT="${CARGO_TARGET_DIR:-$CONFIG_REPO/target}"
 echo "DEMO_ROOT=$DEMO_ROOT"
 echo "TARGET_ROOT=$TARGET_ROOT"
 
-# jq：本机 MSYS 的 jq 可能是不可用的存根（报 "winuxcmd: command not found: jq"）。
-# 若 `jq --version` 失败，用 gh 把官方 jq 1.7.1 下载到临时目录，不改系统。
-if ! jq --version >/dev/null 2>&1; then
-  mkdir -p "$DEMO_ROOT/bin"
-  gh release download jq-1.7.1 -R jqlang/jq -p jq-windows-amd64.exe -D "$DEMO_ROOT/bin" --clobber
-  mv "$DEMO_ROOT/bin/jq-windows-amd64.exe" "$DEMO_ROOT/bin/jq.exe"
-fi
-export PATH="$DEMO_ROOT/bin:$PATH"
+# jq：如本机无可用 jq，可先安装 jq（或在临时目录准备 jq 后加入 PATH）。
 jq --version
-# 预期：jq-1.7.1（或本机已有的可用 jq 版本）
+# 预期：jq-1.7.x（或本机已有的可用 jq 版本）
 
-# 本机若 `bash` 是 winuxcmd 包装器，子 bash 会把不可用的 jq 存根排在 PATH 前面。
-# 跑 check.sh 时用 Git 自带的 bash（不存在则回退到当前 bash）。
-GIT_BASH="/c/Program Files/Git/bin/bash.exe"
-[ -x "$GIT_BASH" ] || GIT_BASH="$(command -v bash)"
+# 跑 check.sh 时使用当前可用的 bash（Windows 如遇包装器干扰，可通过 GIT_BASH 指定 Git Bash 路径）。
+GIT_BASH="${GIT_BASH:-$(command -v bash)}"
 ```
 
 ## 2. 克隆固定版本参考仓与契约
@@ -440,10 +431,10 @@ jq --arg digest "$digest" '
 ## 7. 本仓自测
 
 ```bash
-(cd "$CONFIG_REPO" && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+(cd "$CONFIG_REPO" && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && python3 scripts/check_fixture_parity.py --self-test)
 ```
 
-预期：`cargo fmt --check` 无输出；clippy 以 `Finished ...` 结束；测试输出三组 `test result: ok.`，分别为 7 / 8 / 8 条，共 23 passed，退出码 0。
+预期：`cargo fmt --check` 无输出；clippy 以 `Finished ...` 结束；测试输出三组 `test result: ok.`，分别为 7（cli）/ 11（manifest）/ 9（preview）条，共 27 passed；夹具一致性脚本输出 `OK:`，退出码 0。
 
 ## 8. 验收判据
 
@@ -454,7 +445,7 @@ jq --arg digest "$digest" '
 3. Verifier 两条预览均为 `execution=not_run`、`verdict=null`，请求原样回显；`work_version=0` 退出码 1；
 4. Adapter 两条输出为 `needs_recheck` 与 `ignore`，均 `mode=offline`、`submitted=false`；
 5. 本仓 `describe`、主示例 `preview`、额外 capability、另一份配置、默认信封五类输出与上文一致；未知 capability、零版本、未知字段、`auto_accept_on_verify_pass=true`、超过 16 KiB 的输入均被拒绝；
-6. 本仓 `cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo test --locked` 全绿（23 passed）；
+6. 本仓 `cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo test --locked` 与 `python3 scripts/check_fixture_parity.py --self-test` 全绿（27 Rust tests passed）；
 7. 全部成功输出里 `verdict` 为 `null`、`execution` 为 `not_run`，没有出现 `passed` 之类的结论字段；
 8. 既有工作区目录无改动；参考仓在临时目录里是固定 revision 的 detached HEAD。
 
@@ -468,7 +459,7 @@ jq --arg digest "$digest" '
 
 ## 10. 回滚与清理
 
-所有本轮新增产物都在 `$DEMO_ROOT`（`mktemp -d` 创建的临时目录）与本仓构建目录里；没有修改 `pm507ledger`、`ProofMesh-Verifier`、`ProofMesh-Adapter-Goldbach` 等既有目录。
+所有本轮新增产物都在 `$DEMO_ROOT`（`mktemp -d` 创建的临时目录）与本仓构建目录里；没有修改 `ProofMesh`、`ProofMesh-Verifier`、`ProofMesh-Adapter-Goldbach` 等既有目录。
 
 ```bash
 # 先确认变量指向本次 mktemp 创建的临时目录

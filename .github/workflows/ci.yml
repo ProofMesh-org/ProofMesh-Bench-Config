@@ -7,10 +7,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - run: rustup default stable
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Check fixture and canonical lane parity
+        run: |
+          python3 scripts/check_fixture_parity.py --self-test
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
+  cross-repo-fixture-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ProofMesh-org/ProofMesh
+          ref: main
+          fetch-depth: 1
+          path: _upstream/ProofMesh
+          persist-credentials: false
+      - name: Verify fixture parity against ProofMesh workbenches-v1.json
+        run: |
+          args=(--workbenches-v1 _upstream/ProofMesh/tests/cross_repo/workbenches-v1.json)
+          if [ -f _upstream/ProofMesh/contracts/verifier-lanes-v1.json ]; then
+            args+=(--verifier-lanes _upstream/ProofMesh/contracts/verifier-lanes-v1.json)
+          fi
+          python3 scripts/check_fixture_parity.py "${args[@]}"
