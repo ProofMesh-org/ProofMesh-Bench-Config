@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -44,6 +45,56 @@ class FixtureParityTests(unittest.TestCase):
             mutated["version"] = bad_ver
             errs = parity.validate_manifest_dict(mutated, "bad_ver")
             self.assertTrue(any("invalid version" in e for e in errs), f"{bad_ver!r}: {errs}")
+
+    def test_request_work_version_fits_rust_u64(self) -> None:
+        manifest = json.loads((parity.REPO_ROOT / "examples/bench.json").read_text(encoding="utf-8"))
+        request = json.loads((parity.REPO_ROOT / "examples/request.json").read_text(encoding="utf-8"))
+        for value in (1, (1 << 64) - 1):
+            with self.subTest(value=value):
+                req = {**request, "work_version": value}
+                self.assertEqual(parity.validate_request_against_manifest(req, manifest, "req"), [])
+        for value in (True, 0, -1, 1.0, "1", 1 << 64):
+            with self.subTest(value=value):
+                req = {**request, "work_version": value}
+                errors = parity.validate_request_against_manifest(req, manifest, "req")
+                self.assertTrue(any("work_version" in e for e in errors), errors)
+
+    def test_request_capability_checks_type_before_membership(self) -> None:
+        manifest = json.loads((parity.REPO_ROOT / "examples/bench.json").read_text(encoding="utf-8"))
+        request = json.loads((parity.REPO_ROOT / "examples/request.json").read_text(encoding="utf-8"))
+        for value in ([], {}, None, True, 1, "bad id"):
+            with self.subTest(value=value):
+                req = {**request, "capability": value}
+                errors = parity.validate_request_against_manifest(req, manifest, "req")
+                self.assertEqual(errors, [f"req: invalid capability {value!r}"])
+        request["capability"] = "config-demo:unknown"
+        errors = parity.validate_request_against_manifest(request, manifest, "req")
+        self.assertTrue(any("not in" in e for e in errors), errors)
+
+    def test_fixture_parse_errors_are_reported_by_path(self) -> None:
+        root = parity.REPO_ROOT
+        request = json.loads((root / "examples/request.json").read_text(encoding="utf-8"))
+        request["work_version"] = "LONG_INTEGER"
+        oversized = json.dumps(request).encode().replace(b'"LONG_INTEGER"', b"9" * 5000)
+        fixtures = {
+            root / "examples/request.json": oversized,
+            root / "examples/request-audit-recheck.json": b"{",
+            root / "examples/bench-alt.json": b"\xff",
+        }
+        read_bytes = Path.read_bytes
+
+        def read_fixture(path: Path) -> bytes:
+            return fixtures[path] if path in fixtures else read_bytes(path)
+
+        with patch.object(Path, "read_bytes", read_fixture):
+            errors = parity.check_repo_parity(root)
+        self.assertEqual(len(errors), 3, errors)
+        for path in fixtures:
+            label = path.relative_to(root).as_posix()
+            self.assertTrue(any(err.startswith(label + ":") for err in errors), errors)
+        # Python builds without a digit limit reach the u64 check instead.
+        self.assertTrue(any("invalid request JSON" in e or "work_version" in e
+                            for e in errors if e.startswith("examples/request.json:")), errors)
 
     def test_cross_repo_workbenches_v1_parity_and_drift_detection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

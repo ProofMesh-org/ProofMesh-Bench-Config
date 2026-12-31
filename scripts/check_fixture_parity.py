@@ -27,6 +27,7 @@ SHA256_LOWER_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_REQUEST_BYTES = 16 * 1024
+MAX_WORK_VERSION = (1 << 64) - 1  # Request.work_version is a u64 in src/lib.rs.
 MAX_KINDS = 64
 MAX_CAPABILITIES_PER_DELIVERY_KIND = 64
 
@@ -235,8 +236,8 @@ def validate_request_against_manifest(
     if type(sv) is not int or sv != 1:
         errors.append(f"{label}: schema_version must be integer 1")
     wv = req["work_version"]
-    if type(wv) is not int or wv <= 0:
-        errors.append(f"{label}: work_version must be positive integer")
+    if type(wv) is not int or not 1 <= wv <= MAX_WORK_VERSION:
+        errors.append(f"{label}: work_version must be an integer in 1..={MAX_WORK_VERSION}")
 
     for field in (
         "request_id",
@@ -260,9 +261,11 @@ def validate_request_against_manifest(
         errors.append(
             f"{label}: manifest_version {req['manifest_version']!r} != {manifest['version']!r}"
         )
-    allowed_caps = set(manifest_capabilities(manifest))
-    if req["capability"] not in allowed_caps:
-        errors.append(f"{label}: capability {req['capability']!r} not in {sorted(allowed_caps)}")
+    capability = req["capability"]
+    if is_valid_protocol_identifier(capability):
+        allowed_caps = manifest_capabilities(manifest)
+        if capability not in allowed_caps:
+            errors.append(f"{label}: capability {capability!r} not in {allowed_caps}")
     return errors
 
 
@@ -289,7 +292,11 @@ def check_repo_parity(
         if len(m_bytes) > MAX_MANIFEST_BYTES:
             errors.append(f"{m_rel}: exceeds {MAX_MANIFEST_BYTES} bytes")
             continue
-        manifest = json.loads(m_bytes.decode("utf-8"))
+        try:
+            manifest = json.loads(m_bytes.decode("utf-8"))
+        except ValueError as exc:
+            errors.append(f"{m_rel}: invalid manifest JSON: {exc}")
+            continue
         m_errs = validate_manifest_dict(manifest, m_rel)
         errors.extend(m_errs)
         if m_errs:
@@ -302,7 +309,12 @@ def check_repo_parity(
             if len(r_bytes) > MAX_REQUEST_BYTES:
                 errors.append(f"{r_rel}: exceeds {MAX_REQUEST_BYTES} bytes")
                 continue
-            req = json.loads(r_bytes.decode("utf-8"))
+            try:
+                req = json.loads(r_bytes.decode("utf-8"))
+            except ValueError as exc:
+                # Python can reject long integers before work_version validation.
+                errors.append(f"{r_rel}: invalid request JSON: {exc}")
+                continue
             r_errs = validate_request_against_manifest(req, manifest, r_rel)
             errors.extend(r_errs)
             if not r_errs:
