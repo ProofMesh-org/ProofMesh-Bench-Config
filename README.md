@@ -61,7 +61,7 @@ ProofMesh 的**独立入门参考模板仓**（standalone starter / reference te
 | --- | --- |
 | `schema_version` | 必须为 `1` |
 | `request_id`、`project_id`、`bench_id`、`manifest_version`、`work_id`、`delivery_id`、`capability`、`environment_id` | 标识符 |
-| `work_version` | 正整数（`0` 拒绝） |
+| `work_version` | 正整数，范围为 `1` 至 `18446744073709551615`（Rust `u64`） |
 | `content_sha256` | 64 位小写十六进制 |
 
 请求未知字段拒绝。校验通过还需同时满足：
