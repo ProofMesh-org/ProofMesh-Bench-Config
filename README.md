@@ -9,7 +9,7 @@
 - 清单字段与请求字段沿用 `contracts/workbench-v1`（ProofMesh 仓 `docs/v4-workbench-contracts` 分支）的 `bench.json` 与请求规则。
 - 扩展一个可选字段 `delivery_kinds.<kind>.capabilities`：在必填的 `auto_verify_capability` 之外，为一个交付种类声明更多可匹配的能力。两者合并为该交付种类的允许集合。
 - `auto_accept_on_verify_pass` 只允许省略或 `false`；`true` 拒绝。
-- 固定契约样例（725 / Lean 4）在测试中以只读夹具复用，位于 `tests/fixtures/`。
+- 固定契约样例（LAMPAS / Lean 4）在测试中以只读夹具复用，位于 `tests/fixtures/`。
 
 ## 清单格式（`bench.json`）
 

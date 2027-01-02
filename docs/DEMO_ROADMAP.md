@@ -11,7 +11,7 @@
 跑完本 roadmap 可以确认：
 
 - 四个组件仓在 `contracts/workbench-v1/revisions.txt` 的固定 revisions 上通过上游 `check.sh`；
-- Verifier 对 725 / Lean 4 合成请求只回显并返回 `execution=not_run`、`verdict=null`，拒绝 `work_version=0`；
+- Verifier 对 LAMPAS / Lean 4 合成请求只回显并返回 `execution=not_run`、`verdict=null`，拒绝 `work_version=0`；
 - Adapter 对合成事件返回 `needs_recheck` / `ignore`，且 `submitted=false`；
 - 本仓组件由 `bench.json` 驱动允许集合，不改 Rust 代码即可接入新的工作种类、交付种类与额外 capability；坏清单、未知字段、版本 0、未声明 capability 均被拒绝。
 
@@ -59,7 +59,7 @@ GIT_BASH="/c/Program Files/Git/bin/bash.exe"
 
 | 仓库 | 固定 revision |
 | --- | --- |
-| ProofMesh-Bench-725 | `86e38ff78014d2fa58d3cff36f1db1d92acf30df` |
+| ProofMesh-Bench-LAMPAS | `86e38ff78014d2fa58d3cff36f1db1d92acf30df` |
 | ProofMesh-Bench-Lean4 | `03231ed828957f711d64b8578b6a936b7ca99ab5` |
 | ProofMesh-Verifier | `f59409f8bd82206c6d87f68f3a586021813019f2` |
 | ProofMesh-Adapter-Goldbach | `95fed78b1b30a818b839d1c949a743c54c0a45bf` |
@@ -83,7 +83,7 @@ cat "$DEMO_ROOT/ProofMesh/contracts/workbench-v1/revisions.txt"
 预期 `cat` 输出与上表一致：
 
 ```text
-86e38ff78014d2fa58d3cff36f1db1d92acf30df ProofMesh-Bench-725
+86e38ff78014d2fa58d3cff36f1db1d92acf30df ProofMesh-Bench-LAMPAS
 03231ed828957f711d64b8578b6a936b7ca99ab5 ProofMesh-Bench-Lean4
 f59409f8bd82206c6d87f68f3a586021813019f2 ProofMesh-Verifier
 95fed78b1b30a818b839d1c949a743c54c0a45bf ProofMesh-Adapter-Goldbach
@@ -96,7 +96,7 @@ git -C "$DEMO_ROOT/ProofMesh" rev-parse HEAD
 # 预期：0cfb48a51b2530fabc98b724879ae20004875bc5
 
 for pair in \
-  "ProofMesh-Bench-725 86e38ff78014d2fa58d3cff36f1db1d92acf30df" \
+  "ProofMesh-Bench-LAMPAS 86e38ff78014d2fa58d3cff36f1db1d92acf30df" \
   "ProofMesh-Bench-Lean4 03231ed828957f711d64b8578b6a936b7ca99ab5" \
   "ProofMesh-Verifier f59409f8bd82206c6d87f68f3a586021813019f2" \
   "ProofMesh-Adapter-Goldbach 95fed78b1b30a818b839d1c949a743c54c0a45bf"; do
@@ -110,7 +110,7 @@ done
 
 ```text
 0cfb48a51b2530fabc98b724879ae20004875bc5
-ProofMesh-Bench-725 OK
+ProofMesh-Bench-LAMPAS OK
 ProofMesh-Bench-Lean4 OK
 ProofMesh-Verifier OK
 ProofMesh-Adapter-Goldbach OK
@@ -142,11 +142,11 @@ check_exit=0
 
 ## 5. 逐组件离线输出
 
-### 5.1 Verifier：预览 725 请求
+### 5.1 Verifier：预览 LAMPAS 请求
 
 ```bash
 cargo run --quiet --locked --manifest-path "$DEMO_ROOT/ProofMesh-Verifier/Cargo.toml" \
-  < "$DEMO_ROOT/ProofMesh-Bench-725/examples/request.json"
+  < "$DEMO_ROOT/ProofMesh-Bench-LAMPAS/examples/request.json"
 ```
 
 预期 stdout：
@@ -171,7 +171,7 @@ cargo run --quiet --locked --manifest-path "$DEMO_ROOT/ProofMesh-Verifier/Cargo.
 ### 5.3 Verifier：拒绝 `work_version=0`
 
 ```bash
-jq '.work_version = 0' "$DEMO_ROOT/ProofMesh-Bench-725/examples/request.json" \
+jq '.work_version = 0' "$DEMO_ROOT/ProofMesh-Bench-LAMPAS/examples/request.json" \
   | cargo run --quiet --locked --manifest-path "$DEMO_ROOT/ProofMesh-Verifier/Cargo.toml" >/dev/null 2>&1
 echo "work_version=0 exit=$?"
 ```
@@ -387,10 +387,10 @@ oversize exit=1
 ### 6.2 用固定契约的两台清单直接对拍
 
 ```bash
-"$CONFIG_BIN" preview --manifest "$DEMO_ROOT/ProofMesh-Bench-725/bench.json" \
-  < "$DEMO_ROOT/ProofMesh-Bench-725/examples/request.json" \
+"$CONFIG_BIN" preview --manifest "$DEMO_ROOT/ProofMesh-Bench-LAMPAS/bench.json" \
+  < "$DEMO_ROOT/ProofMesh-Bench-LAMPAS/examples/request.json" \
   | jq -e '.bench_id == "parity-725" and .matched_delivery_kinds == ["probe_report"] and .execution == "not_run" and .verdict == null and .request == $r[0]' \
-    --slurpfile r "$DEMO_ROOT/ProofMesh-Bench-725/examples/request.json"
+    --slurpfile r "$DEMO_ROOT/ProofMesh-Bench-LAMPAS/examples/request.json"
 
 "$CONFIG_BIN" preview --manifest "$DEMO_ROOT/ProofMesh-Bench-Lean4/bench.json" \
   < "$DEMO_ROOT/ProofMesh-Bench-Lean4/examples/request.json" \
@@ -497,7 +497,7 @@ Adapter preview OK
 ```
 
 - Verifier 两条预览与 Adapter 两条预览输出与第 5 节一致；`work_version=0` 退出 1；
-- 本仓五类成功路径与五类拒绝路径输出与第 5 节一致；固定契约 725 / Lean 4 清单经本仓 CLI 预览均输出 `true`；第三台合成清单在未改代码的情况下匹配 `third_report`；
+- 本仓五类成功路径与五类拒绝路径输出与第 5 节一致；固定契约 LAMPAS / Lean 4 清单经本仓 CLI 预览均输出 `true`；第三台合成清单在未改代码的情况下匹配 `third_report`；
 - 本仓三条检查命令全绿：`cargo test --locked` 为 `7 passed`（cli）+ `8 passed`（manifest）+ `8 passed`（preview）= 23 passed，0 failed。
 
 ## 12. 故障排查
