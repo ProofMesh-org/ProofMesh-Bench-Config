@@ -9,7 +9,7 @@ ProofMesh 的**独立入门参考模板仓**（standalone starter / reference te
 - 清单字段与请求字段沿用 `workbench-v1` 契约（并对齐全仓规范标识符 `is_valid_protocol_identifier` 与 `verifier-lanes-v1.json` 能力集合）。
 - 扩展一个可选字段 `delivery_kinds.<kind>.capabilities`：在必填的 `auto_verify_capability` 之外，为一个交付种类声明更多可匹配的能力。两者合并为该交付种类的允许集合。
 - `auto_accept_on_verify_pass` 只允许省略或 `false`；`true` 拒绝。
-- 固定契约样例（725 / Lean 4）在测试中以只读夹具复用，位于 `tests/fixtures/`，并通过 `scripts/check_fixture_parity.py` 与 `ProofMesh/tests/cross_repo/workbenches-v1.json`（及 `verifier-lanes-v1.json`）保持摘要与能力一致性校验。
+- 固定契约样例（LAMPAS / Lean 4）在测试中以只读夹具复用，位于 `tests/fixtures/`，并通过 `scripts/check_fixture_parity.py` 与 `ProofMesh/tests/cross_repo/workbenches-v1.json`（及 `verifier-lanes-v1.json`）保持摘要与能力一致性校验。
 
 ## 清单格式（`bench.json`）
 
